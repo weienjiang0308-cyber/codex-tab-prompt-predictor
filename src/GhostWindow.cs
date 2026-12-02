@@ -13,6 +13,7 @@ sealed class GhostWindow : Form {
     string text = "";
     string family = "";
     float pixels;
+    int band;
     Color paper = Color.White;
     Font textFont, hintFont;
     Rectangle placed;
@@ -50,7 +51,9 @@ sealed class GhostWindow : Form {
         base.WndProc(ref message);
     }
 
-    public void Present(Rectangle bounds, string draft, Color background, string fontFamily, float fontPixels, bool resample) {
+    public void Present(Rectangle bounds, int lineHeight, string draft, Color background, string fontFamily, float fontPixels, bool resample) {
+        bool bandChanged = lineHeight != band;
+        band = lineHeight;
         bool fontChanged = fontFamily != family || Math.Abs(fontPixels - pixels) > 0.1;
         if (fontChanged) {
             if (textFont != null) textFont.Dispose();
@@ -60,7 +63,7 @@ sealed class GhostWindow : Form {
             textFont = new Font(family, pixels, FontStyle.Regular, GraphicsUnit.Pixel);
             hintFont = new Font(family, Math.Max(8f, pixels * 0.78f), FontStyle.Regular, GraphicsUnit.Pixel);
         }
-        bool changed = fontChanged || draft != text || (resample && background != paper) || bounds != placed;
+        bool changed = fontChanged || bandChanged || draft != text || (resample && background != paper) || bounds != placed;
         text = draft;
         if (resample) paper = background;
         if (!Painted) Show();
@@ -89,6 +92,7 @@ sealed class GhostWindow : Form {
         var graphics = args.Graphics;
         graphics.Clear(paper);
         if (textFont == null || String.IsNullOrEmpty(text)) return;
+        int line = Math.Max(8, Math.Min(band > 0 ? band : ClientSize.Height, ClientSize.Height));
         bool dark = Dark(paper);
         var ink = dark ? Color.FromArgb(168, 168, 168) : Color.FromArgb(98, 98, 98);
         var accentInk = dark ? Mix(Accent, Color.White, 0.75) : Accent;
@@ -96,7 +100,7 @@ sealed class GhostWindow : Form {
         var chipLine = Mix(Accent, paper, dark ? 0.55 : 0.4);
         const TextFormatFlags flags = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter;
         var markSize = TextRenderer.MeasureText(graphics, Mark, textFont, Size.Empty, flags);
-        TextRenderer.DrawText(graphics, Mark, textFont, new Rectangle(0, 0, markSize.Width, ClientSize.Height), accentInk, paper, flags);
+        TextRenderer.DrawText(graphics, Mark, textFont, new Rectangle(0, 0, markSize.Width, line), accentInk, paper, flags);
         int left = markSize.Width + Math.Max(4, (int)(pixels * 0.35f));
         var hintSize = TextRenderer.MeasureText(graphics, Hint, hintFont, Size.Empty, flags);
         int padding = Math.Max(4, (int)(pixels * 0.4f));
@@ -105,9 +109,9 @@ sealed class GhostWindow : Form {
         int available = Math.Max(10, ClientSize.Width - left - chipWidth - gap - 2);
         var textSize = TextRenderer.MeasureText(graphics, text, textFont, Size.Empty, flags);
         int textWidth = Math.Min(available, textSize.Width);
-        TextRenderer.DrawText(graphics, text, textFont, new Rectangle(left, 0, textWidth, ClientSize.Height), ink, paper, flags | TextFormatFlags.EndEllipsis);
-        int chipHeight = Math.Max(8, ClientSize.Height - 2);
-        var chip = new Rectangle(left + textWidth + gap, (ClientSize.Height - chipHeight) / 2, chipWidth, chipHeight);
+        TextRenderer.DrawText(graphics, text, textFont, new Rectangle(left, 0, textWidth, line), ink, paper, flags | TextFormatFlags.EndEllipsis);
+        int chipHeight = Math.Max(8, line - 2);
+        var chip = new Rectangle(left + textWidth + gap, (line - chipHeight) / 2, chipWidth, chipHeight);
         if (chip.Right > ClientSize.Width) return;
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         using (var path = new GraphicsPath()) {
