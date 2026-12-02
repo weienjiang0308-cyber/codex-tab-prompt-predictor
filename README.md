@@ -20,8 +20,8 @@ Codex 回复结束、输入框为空时，输入框里会出现一行以绿色 �
 
 ### 步骤
 
-1. 下载本仓库：`git clone https://github.com/weienjiang0308-cyber/codex-tab-prompt-predictor.git`，或在 GitHub 页面点 **Code → Download ZIP**，解压到一个长期保留的文件夹。
-2. 双击 `install.cmd`（或在 PowerShell 里运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1`）。
+1. 打开 [Releases](https://github.com/weienjiang0308-cyber/codex-tab-prompt-predictor/releases/latest)，下载 **Source code (zip)**，解压到一个长期保留的文件夹（不要放在临时目录或下载后就删）。也可以 `git clone https://github.com/weienjiang0308-cyber/codex-tab-prompt-predictor.git`。
+2. 先打开 Codex 桌面版，再双击 `install.cmd`（或在 PowerShell 里运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1`）。Windows 自带的 PowerShell 5.1 和 PowerShell 7 都可以，不需要管理员权限。
 3. 重启 Codex。右键托盘里的绿色图标 → **设置**，选择接口并点 **测试连接**。
 
 安装脚本会：用系统自带的 `csc.exe` 编译两个小程序 → 把本仓库注册成 Codex 本地插件市场并安装插件 → 创建开机自启项 → 启动桌面助手。
