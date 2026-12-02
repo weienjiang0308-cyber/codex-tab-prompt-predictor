@@ -1,6 +1,5 @@
 param([switch]$RemoveOldTerra)
 $ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $market = 'tab-prompt-predictor-local'
 $selector = "tab-prompt-predictor@$market"
 
@@ -9,14 +8,25 @@ function Find-Codex {
     if ($command) { return $command.Source }
     $running = Get-Process codex -ErrorAction SilentlyContinue | Where-Object Path | Select-Object -First 1
     if ($running) { return $running.Path }
-    $packaged = Get-ChildItem 'C:\Program Files\WindowsApps' -Directory -Filter 'OpenAI.Codex_*' -ErrorAction SilentlyContinue |
-        Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'app\resources\codex.exe' } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-    if ($packaged) { return $packaged }
-    throw '找不到 codex.exe；请先启动 Codex 桌面版或把 Codex CLI 加入 PATH。'
+    $package = Get-AppxPackage -Name 'OpenAI.Codex' -ErrorAction SilentlyContinue | Sort-Object Version -Descending | Select-Object -First 1
+    if ($package) {
+        $packaged = Join-Path $package.InstallLocation 'app\resources\codex.exe'
+        if (Test-Path -LiteralPath $packaged) { return $packaged }
+    }
+    throw 'codex.exe was not found. Start the Codex desktop app (or add the Codex CLI to PATH) and run install again.'
+}
+
+function Remove-CompanionShortcuts {
+    $startup = [Environment]::GetFolderPath('Startup')
+    $shell = New-Object -ComObject WScript.Shell
+    Get-ChildItem -LiteralPath $startup -Filter '*.lnk' -ErrorAction SilentlyContinue | ForEach-Object {
+        if ($shell.CreateShortcut($_.FullName).TargetPath -like '*\TabPredictor.exe') { Remove-Item -LiteralPath $_.FullName }
+    }
 }
 
 & (Join-Path $PSScriptRoot 'build.ps1')
 $codex = Find-Codex
+Write-Output "Using Codex: $codex"
 $homeDir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
 $cacheRoot = Join-Path $homeDir "plugins\cache\$market\tab-prompt-predictor"
 Get-ChildItem -LiteralPath $cacheRoot -Recurse -Filter 'TabPredictor.exe' -ErrorAction SilentlyContinue | ForEach-Object {
@@ -24,15 +34,12 @@ Get-ChildItem -LiteralPath $cacheRoot -Recurse -Filter 'TabPredictor.exe' -Error
 }
 Start-Sleep -Milliseconds 800
 & $codex plugin marketplace add $PSScriptRoot
-if ($LASTEXITCODE -ne 0) { throw '注册本地插件市场失败。' }
+if ($LASTEXITCODE -ne 0) { throw 'Failed to register the local plugin marketplace.' }
 & $codex plugin add $selector
-if ($LASTEXITCODE -ne 0) { throw '安装插件失败。' }
+if ($LASTEXITCODE -ne 0) { throw 'Failed to install the plugin.' }
 
 $oldStartup = Join-Path ([Environment]::GetFolderPath('Startup')) 'Terra Compose Auto.lnk'
-if (Test-Path -LiteralPath $oldStartup) {
-    Remove-Item -LiteralPath $oldStartup
-    Write-Output '已移除旧版 Terra Compose 失效的开机启动项。'
-}
+if (Test-Path -LiteralPath $oldStartup) { Remove-Item -LiteralPath $oldStartup }
 if ($RemoveOldTerra) {
     & $codex plugin remove 'terra-compose@terra-compose-local'
     & $codex plugin marketplace remove 'terra-compose-local'
@@ -40,11 +47,13 @@ if ($RemoveOldTerra) {
 
 $installed = Get-ChildItem -LiteralPath $cacheRoot -Recurse -Filter 'TabPredictor.exe' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 $exe = if ($installed) { $installed.FullName } else { Join-Path $PSScriptRoot 'plugins\tab-prompt-predictor\bin\TabPredictor.exe' }
-$shell = New-Object -ComObject WScript.Shell
-$link = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'Tab 提示词预测.lnk'))
+Remove-CompanionShortcuts
+$link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'Tab Prompt Predictor.lnk'))
 $link.TargetPath = $exe
 $link.WorkingDirectory = Split-Path -Parent $exe
-$link.Description = 'Tab 提示词预测桌面助手'
+$link.Description = 'Tab Prompt Predictor desktop companion'
 $link.Save()
 Start-Process -FilePath $exe
-Write-Output '安装完成：Codex 回复结束后，空输入框会出现灰字建议；Tab 填入，Esc 忽略。重启 Codex 后可使用 MCP 工具。'
+Write-Output ''
+Write-Output 'Done. Restart Codex, then right-click the green tray icon > Settings to choose Magpie or your own API and click Test.'
+Write-Output 'After a Codex reply finishes, a gray suggestion appears in the empty input box: Tab to accept, Esc to dismiss.'
