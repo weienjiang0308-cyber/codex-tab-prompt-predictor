@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "tab_prompt_predictor": {
+      "title": "Tab 提示词预测",
+      "description": "Tab 提示词预测：查看状态、调整设置、启动桌面 Tab 助手，或为显式传入的摘录起草下一句提问。",
+      "command": "cmd.exe",
+      "args": ["/d", "/c", "bin\\TabPredictorMcp.exe"],
+      "cwd": "."
+    }
+  }
+}
