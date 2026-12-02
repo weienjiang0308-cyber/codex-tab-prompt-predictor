@@ -1,0 +1,10 @@
+{
+  "name": "tab-prompt-predictor-local",
+  "interface": {"displayName": "Tab 提示词预测 · 本地插件"},
+  "plugins": [{
+    "name": "tab-prompt-predictor",
+    "source": {"source": "local", "path": "./plugins/tab-prompt-predictor"},
+    "policy": {"installation": "AVAILABLE", "authentication": "ON_USE"},
+    "category": "Productivity"
+  }]
+}
