@@ -1,0 +1,21 @@
+{
+  "name": "tab-prompt-predictor",
+  "version": "1.1.0",
+  "description": "Codex 回复结束后在空输入框显示下一句提问的灰字建议，按 Tab 填入；可用 Magpie（Codex 账号额度）或任意 OpenAI 兼容接口生成。",
+  "author": {"name": "weienjiang0308-cyber", "url": "https://github.com/weienjiang0308-cyber"},
+  "repository": "https://github.com/weienjiang0308-cyber/codex-tab-prompt-predictor",
+  "keywords": ["prompt", "autocomplete", "tab", "windows"],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Tab 提示词预测",
+    "shortDescription": "Tab 采纳下一句提问建议",
+    "longDescription": "纯 C# 原生实现，无 Python 依赖。Codex 回复完成且输入框为空时显示一行灰字建议：Tab 填入（不发送），Esc 忽略，直接打字则自动隐藏。预测可走本机 Magpie（消耗你自己的 Codex 账号额度），或在设置窗口里接入任意 OpenAI 兼容的中转站 / 反代 / 官方 API。",
+    "developerName": "weienjiang0308-cyber",
+    "websiteURL": "https://github.com/weienjiang0308-cyber/codex-tab-prompt-predictor",
+    "category": "Productivity",
+    "brandColor": "#10A37F",
+    "capabilities": ["Tab 采纳灰字建议", "使用 Codex 账号额度", "自定义反代 / API Key", "设置窗口与测试连接"],
+    "defaultPrompt": ["查看 Tab 提示词预测状态。", "打开 Tab 提示词预测设置。", "把 Tab 提示词预测切换到更快的模型。"]
+  }
+}
