@@ -312,11 +312,12 @@ sealed class Predictor : Form {
         float pixels = (float)(view.Points * 96 / 72 * scale);
         int lineHeight = view.LineHeight > 0 ? view.LineHeight : (int)Math.Ceiling(pixels * 1.45);
         int caret = Math.Max(2, (int)Math.Round(2 * scale));
-        var bounds = new Rectangle(view.Box.Left + caret, view.Box.Top, view.Box.Width - caret, Math.Min(view.Box.Height, lineHeight));
+        lineHeight = Math.Min(view.Box.Height, lineHeight);
+        var bounds = new Rectangle(view.Box.Left + caret, view.Box.Top, view.Box.Width - caret, Math.Max(lineHeight, Math.Min(view.Box.Height, lineHeight * 6)));
         if (bounds.Width < 40 || bounds.Height < 8) { HideGhost(); return; }
         bool resample = !ghost.Painted;
         Color paper = resample ? Sample(view.Box.Right - 3, view.Box.Top + lineHeight / 2) : Color.Empty;
-        ghost.Present(bounds, draft, paper, view.Family, pixels, resample);
+        ghost.Present(bounds, lineHeight, draft, paper, view.Family, pixels, resample);
         if (!ghostVisible) { Status("建议已显示 · Tab 采纳，Esc 忽略"); Log("显示建议"); }
         if (resample) Log("浮层 bounds=" + bounds + " paper=" + paper.R + "," + paper.G + "," + paper.B + " font=" + view.Family + " " + pixels.ToString("0.0") + "px dpi=" + (int)(scale * 96));
         ghostVisible = true;
