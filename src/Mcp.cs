@@ -7,7 +7,7 @@ using System.Text;
 using System.Threading;
 
 static class McpServer {
-    const string Version = "1.1.0";
+    const string Version = "1.1.1";
     const int MaxContext = 4000;
     static readonly string[] Protocols = { "2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25" };
 
