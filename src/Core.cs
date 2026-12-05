@@ -218,10 +218,19 @@ static class Chats {
             .Where(item => item.match.Success).OrderByDescending(item => int.Parse(item.match.Groups[1].Value)).Select(item => item.path);
         foreach (var database in databases) {
             try {
-                return Sqlite.QueryRow(database, "SELECT id, rollout_path FROM threads WHERE archived=0 AND rollout_path IS NOT NULL AND (name=?1 OR title=?1) ORDER BY updated_at DESC LIMIT 1", title);
+                var row = Sqlite.QueryRow(database, "SELECT id, rollout_path FROM threads WHERE archived=0 AND rollout_path IS NOT NULL AND (name=?1 OR title=?1) ORDER BY updated_at DESC LIMIT 1", title);
+                if (row != null) row[1] = NormalizePath(row[1]);
+                return row;
             } catch (IOException error) { Log.Write("数据库：" + error.Message); }
         }
         return null;
+    }
+
+    public static string NormalizePath(string path) {
+        if (String.IsNullOrEmpty(path)) return path;
+        if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) return @"\\" + path.Substring(8);
+        if (path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal)) return path.Substring(4);
+        return path;
     }
 }
 
@@ -481,6 +490,10 @@ sealed class Engine {
         if (!Settings.Flag(settings, "enabled")) return new PollResult("disabled");
         var row = ThreadFor(title);
         if (row == null || String.IsNullOrEmpty(row[1])) return new PollResult("no_chat");
+        if (!File.Exists(row[1])) {
+            rollouts.Remove(row[1]);
+            return new PollResult(File.Exists(row[1] + ".zst") ? "archived" : "no_chat");
+        }
         Rollout rollout;
         if (!rollouts.TryGetValue(row[1], out rollout)) {
             if (rollouts.Count > 64) rollouts.Clear();
