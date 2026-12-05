@@ -29,14 +29,36 @@ $codex = Find-Codex
 Write-Output "Using Codex: $codex"
 $homeDir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
 $cacheRoot = Join-Path $homeDir "plugins\cache\$market\tab-prompt-predictor"
-Get-ChildItem -LiteralPath $cacheRoot -Recurse -Filter 'TabPredictor.exe' -ErrorAction SilentlyContinue | ForEach-Object {
-    Start-Process -FilePath $_.FullName -ArgumentList '--stop' -Wait -WindowStyle Hidden
+
+function Stop-PluginProcesses {
+    Get-ChildItem -LiteralPath $cacheRoot -Recurse -Filter 'TabPredictor.exe' -ErrorAction SilentlyContinue | ForEach-Object {
+        Start-Process -FilePath $_.FullName -ArgumentList '--stop' -Wait -WindowStyle Hidden
+    }
+    $prefix = (Join-Path $cacheRoot '') 
+    Get-Process -Name 'TabPredictor', 'TabPredictorMcp' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -and $_.Path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) } |
+        ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Milliseconds 800
 }
-Start-Sleep -Milliseconds 800
-& $codex plugin marketplace add $PSScriptRoot
-if ($LASTEXITCODE -ne 0) { throw 'Failed to register the local plugin marketplace.' }
-& $codex plugin add $selector
-if ($LASTEXITCODE -ne 0) { throw 'Failed to install the plugin.' }
+
+function Start-Companion {
+    $found = Get-ChildItem -LiteralPath $cacheRoot -Recurse -Filter 'TabPredictor.exe' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $path = if ($found) { $found.FullName } else { Join-Path $PSScriptRoot 'plugins\tab-prompt-predictor\bin\TabPredictor.exe' }
+    if (-not (Get-Process -Name 'TabPredictor' -ErrorAction SilentlyContinue)) { Start-Process -FilePath $path }
+    return $path
+}
+
+Stop-PluginProcesses
+$installedOk = $false
+try {
+    & $codex plugin marketplace add $PSScriptRoot
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to register the local plugin marketplace.' }
+    & $codex plugin add $selector
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to install the plugin. Close Codex completely and run install again.' }
+    $installedOk = $true
+} finally {
+    if (-not $installedOk) { $null = Start-Companion }
+}
 
 $oldStartup = Join-Path ([Environment]::GetFolderPath('Startup')) 'Terra Compose Auto.lnk'
 if (Test-Path -LiteralPath $oldStartup) { Remove-Item -LiteralPath $oldStartup }
@@ -45,15 +67,13 @@ if ($RemoveOldTerra) {
     & $codex plugin marketplace remove 'terra-compose-local'
 }
 
-$installed = Get-ChildItem -LiteralPath $cacheRoot -Recurse -Filter 'TabPredictor.exe' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-$exe = if ($installed) { $installed.FullName } else { Join-Path $PSScriptRoot 'plugins\tab-prompt-predictor\bin\TabPredictor.exe' }
 Remove-CompanionShortcuts
+$exe = Start-Companion
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'Tab Prompt Predictor.lnk'))
 $link.TargetPath = $exe
 $link.WorkingDirectory = Split-Path -Parent $exe
 $link.Description = 'Tab Prompt Predictor desktop companion'
 $link.Save()
-Start-Process -FilePath $exe
 Write-Output ''
 Write-Output 'Done. Restart Codex, then right-click the green tray icon > Settings to choose Magpie or your own API and click Test.'
 Write-Output 'After a Codex reply finishes, a gray suggestion appears in the empty input box: Tab to accept, Esc to dismiss.'
