@@ -7,7 +7,7 @@ using System.Text;
 using System.Threading;
 
 static class McpServer {
-    const string Version = "1.1.1";
+    const string Version = "1.1.2";
     const int MaxContext = 4000;
     static readonly string[] Protocols = { "2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25" };
 
@@ -166,6 +166,10 @@ static class McpServer {
             var row = Chats.FindThread(argv[1]);
             Console.WriteLine("thread=" + (row == null ? "未找到" : row[0]) + "  " + watch.ElapsedMilliseconds + "ms");
             if (row == null) return;
+            if (!File.Exists(row[1])) {
+                Console.WriteLine("rollout=" + (File.Exists(row[1] + ".zst") ? "archived (.jsonl.zst)" : "missing") + "  poll=" + new Engine().Poll(argv[1], false, false).State);
+                return;
+            }
             var rollout = new Rollout(row[1]);
             rollout.Refresh();
             Console.WriteLine("running=" + rollout.Running + " completed=" + (rollout.Completed ?? "-") + " contextChars=" + rollout.Context.Length + "  " + watch.ElapsedMilliseconds + "ms");
