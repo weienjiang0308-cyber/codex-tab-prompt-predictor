@@ -84,6 +84,26 @@ sealed class GhostWindow : Form {
 
     static bool Dark(Color color) { return color.R * 0.299 + color.G * 0.587 + color.B * 0.114 < 128; }
 
+    const TextFormatFlags MeasureFlags = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+
+    public static int MeasureContent(string draft, string fontFamily, float fontPixels) {
+        using (var font = new Font(fontFamily, fontPixels, FontStyle.Regular, GraphicsUnit.Pixel))
+        using (var hint = new Font(fontFamily, Math.Max(8f, fontPixels * 0.78f), FontStyle.Regular, GraphicsUnit.Pixel)) {
+            int mark = TextRenderer.MeasureText(Mark, font, Size.Empty, MeasureFlags).Width;
+            int left = mark + Math.Max(4, (int)(fontPixels * 0.35f));
+            int chip = TextRenderer.MeasureText(Hint, hint, Size.Empty, MeasureFlags).Width + Math.Max(4, (int)(fontPixels * 0.4f)) * 2;
+            int gap = Math.Max(6, (int)(fontPixels * 0.5f));
+            int body = TextRenderer.MeasureText(draft ?? "", font, Size.Empty, MeasureFlags).Width;
+            return left + body + gap + chip + 2;
+        }
+    }
+
+    public static int MeasurePlain(string value, string fontFamily, float fontPixels) {
+        if (String.IsNullOrEmpty(value)) return 0;
+        using (var font = new Font(fontFamily, fontPixels, FontStyle.Regular, GraphicsUnit.Pixel))
+            return TextRenderer.MeasureText(value, font, Size.Empty, MeasureFlags).Width;
+    }
+
     static Color Mix(Color top, Color bottom, double amount) {
         return Color.FromArgb((int)(top.R * amount + bottom.R * (1 - amount)), (int)(top.G * amount + bottom.G * (1 - amount)), (int)(top.B * amount + bottom.B * (1 - amount)));
     }
