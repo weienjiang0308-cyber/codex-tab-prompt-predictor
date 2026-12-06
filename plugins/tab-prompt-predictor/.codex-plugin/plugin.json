@@ -1,6 +1,6 @@
 {
   "name": "tab-prompt-predictor",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "description": "Codex 回复结束后在空输入框显示下一句提问的灰字建议，按 Tab 填入；可用 Magpie（Codex 账号额度）或任意 OpenAI 兼容接口生成。",
   "author": {"name": "weienjiang0308-cyber", "url": "https://github.com/weienjiang0308-cyber"},
   "repository": "https://github.com/weienjiang0308-cyber/codex-tab-prompt-predictor",
