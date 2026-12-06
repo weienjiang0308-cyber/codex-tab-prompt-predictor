@@ -52,7 +52,8 @@ sealed class Snapshot {
     public AutomationElement Edit;
     public bool Empty, Focused, OtherFocused;
     public Rectangle Box;
-    public int LineHeight;
+    public int ParagraphHeight;
+    public string Placeholder;
     public string Family = "Segoe UI";
     public double Points = 10.5;
 }
@@ -60,6 +61,8 @@ sealed class Snapshot {
 sealed class Predictor : Form {
     static readonly string[] Hosts = { "ChatGPT", "Codex" };
     const int TypingQuietMs = 1200;
+    const int HoverGraceMs = 700;
+    long hoverUntil;
     readonly EventWaitHandle stop;
     readonly Engine engine = new Engine();
     readonly GhostWindow ghost = new GhostWindow();
@@ -269,7 +272,11 @@ sealed class Predictor : Form {
         snapshot.Focused = edit.Current.HasKeyboardFocus;
         if (!snapshot.Focused && focused != null) {
             var info = focused.Current;
-            snapshot.OtherFocused = info.ControlType == ControlType.Edit || info.ControlType == ControlType.ComboBox || info.IsPassword;
+            var kind = info.ControlType;
+            snapshot.OtherFocused = info.IsPassword || kind == ControlType.Edit || kind == ControlType.ComboBox
+                || kind == ControlType.Menu || kind == ControlType.MenuItem || kind == ControlType.MenuBar
+                || kind == ControlType.List || kind == ControlType.ListItem || kind == ControlType.Tree || kind == ControlType.TreeItem
+                || kind == ControlType.ToolTip || kind == ControlType.Window && !Automation.Compare(focused, root);
         }
         snapshot.Empty = IsEmpty(edit);
         var bounds = edit.Current.BoundingRectangle;
@@ -279,8 +286,9 @@ sealed class Predictor : Form {
             var child = TreeWalker.RawViewWalker.GetFirstChild(edit);
             if (child != null) {
                 var line = child.Current.BoundingRectangle;
-                if (!line.IsEmpty && line.Height >= 8 && line.Height <= box.Height) snapshot.LineHeight = (int)Math.Round(line.Height);
+                if (!line.IsEmpty && line.Height >= 8) snapshot.ParagraphHeight = (int)Math.Round(Math.Min(line.Height, box.Height));
             }
+            snapshot.Placeholder = edit.Current.Name;
             object pattern;
             if (edit.TryGetCurrentPattern(TextPattern.Pattern, out pattern)) {
                 var range = ((TextPattern)pattern).DocumentRange;
@@ -306,14 +314,32 @@ sealed class Predictor : Form {
         ghost.Conceal();
     }
 
+    static double ScaleOf(IntPtr window) {
+        try { uint dpi = Native.GetDpiForWindow(window); if (dpi >= 72) return dpi / 96.0; } catch (EntryPointNotFoundException) { }
+        return 1;
+    }
+
+    static bool HoveringControls(Snapshot view) {
+        double scale = ScaleOf(view.Window);
+        int margin = (int)Math.Round(32 * scale);
+        var zone = new Rectangle(view.Box.Left - margin, view.Box.Bottom, view.Box.Width + margin * 2, (int)Math.Round(72 * scale));
+        return zone.Contains(Cursor.Position);
+    }
+
     void ShowGhost(Snapshot view) {
         double scale = 1;
         try { uint dpi = Native.GetDpiForWindow(view.Window); if (dpi >= 72) scale = dpi / 96.0; } catch (EntryPointNotFoundException) { }
         float pixels = (float)(view.Points * 96 / 72 * scale);
-        int lineHeight = view.LineHeight > 0 ? view.LineHeight : (int)Math.Ceiling(pixels * 1.45);
         int caret = Math.Max(2, (int)Math.Round(2 * scale));
-        lineHeight = Math.Min(view.Box.Height, lineHeight);
-        var bounds = new Rectangle(view.Box.Left + caret, view.Box.Top, view.Box.Width - caret, Math.Max(lineHeight, Math.Min(view.Box.Height, lineHeight * 6)));
+        int single = (int)Math.Ceiling(pixels * 1.5);
+        int paragraph = view.ParagraphHeight > 0 ? view.ParagraphHeight : single;
+        int lineHeight = Math.Max(8, Math.Min(Math.Min(paragraph, single), view.Box.Height));
+        int height = Math.Max(lineHeight, Math.Min(paragraph, view.Box.Height));
+        bool wrapped = height > lineHeight * 1.5;
+        int needed = Math.Max(GhostWindow.MeasureContent(draft, view.Family, pixels),
+            wrapped ? view.Box.Width : GhostWindow.MeasurePlain(view.Placeholder, view.Family, pixels));
+        int width = Math.Min(view.Box.Width - caret, needed + (int)Math.Round(6 * scale));
+        var bounds = new Rectangle(view.Box.Left + caret, view.Box.Top, width, height);
         if (bounds.Width < 40 || bounds.Height < 8) { HideGhost(); return; }
         bool resample = !ghost.Painted;
         Color paper = resample ? Sample(view.Box.Right - 3, view.Box.Top + lineHeight / 2) : Color.Empty;
@@ -324,19 +350,26 @@ sealed class Predictor : Form {
         ghostTarget = view.Window;
     }
 
-    static void Demo(string png, EventWaitHandle stopEvent) {
+    static void Demo(string png, EventWaitHandle stopEvent, int holdMs) {
         using (var app = new Predictor(stopEvent, true)) {
             var handle = app.Handle;
             IntPtr hwnd = Process.GetProcessesByName("ChatGPT").Concat(Process.GetProcessesByName("Codex"))
                 .Select(process => process.MainWindowHandle).FirstOrDefault(window => window != IntPtr.Zero);
             var view = app.Read(hwnd);
             if (view == null) { Log("演示：没找到 Codex 输入框"); return; }
-            Log("演示：title=" + view.Title + " empty=" + view.Empty + " focused=" + view.Focused + " box=" + view.Box + " line=" + view.LineHeight);
+            Log("演示：title=" + view.Title + " empty=" + view.Empty + " focused=" + view.Focused + " box=" + view.Box + " paragraph=" + view.ParagraphHeight);
             app.draft = "这是一条演示灰字建议，按 Tab 填入";
             app.ShowGhost(view);
-            var until = DateTime.UtcNow.AddMilliseconds(1500);
-            while (DateTime.UtcNow < until) { Application.DoEvents(); Thread.Sleep(20); }
-            var area = Rectangle.Inflate(view.Box, 40, 30);
+            var until = DateTime.UtcNow.AddMilliseconds(Math.Max(1500, holdMs));
+            bool lastHidden = false;
+            while (DateTime.UtcNow < until) {
+                bool hidden = HoveringControls(view);
+                if (hidden != lastHidden) { Log("演示：鼠标" + (hidden ? "进入" : "离开") + "工具栏区域，浮层" + (hidden ? "隐藏" : "显示")); lastHidden = hidden; }
+                if (hidden) app.HideGhost(); else app.ShowGhost(view);
+                Application.DoEvents();
+                Thread.Sleep(40);
+            }
+            var area = Rectangle.Inflate(view.Box, 40, (int)Math.Round(60 * ScaleOf(view.Window)));
             using (var shot = new Bitmap(area.Width, area.Height)) {
                 using (var graphics = Graphics.FromImage(shot)) graphics.CopyFromScreen(area.Location, Point.Empty, area.Size);
                 shot.Save(png, System.Drawing.Imaging.ImageFormat.Png);
@@ -358,6 +391,8 @@ sealed class Predictor : Form {
             if (view != null && draftTitle != null && view.Title != draftTitle) draft = null;
             bool want = view != null && draft != null && view.Empty && !view.OtherFocused && !finished.Contains(draftTurn)
                 && clock.ElapsedMilliseconds - Interlocked.Read(ref typedAt) > TypingQuietMs && Native.GetForegroundWindow() == view.Window;
+            if (view != null && HoveringControls(view)) hoverUntil = clock.ElapsedMilliseconds + HoverGraceMs;
+            if (clock.ElapsedMilliseconds < hoverUntil) want = false;
             if (want) ShowGhost(view); else HideGhost();
         } catch (Exception error) {
             HideGhost();
@@ -422,9 +457,23 @@ sealed class Predictor : Form {
 
     [STAThread]
     static void Main(string[] args) {
-        if (args.Length == 2 && args[0] == "--demo") {
+        if (args.Length == 1 && args[0] == "--selftest") {
             try { if (!Native.SetProcessDpiAwarenessContext(new IntPtr(-4))) Native.SetProcessDPIAware(); } catch (EntryPointNotFoundException) { Native.SetProcessDPIAware(); }
-            using (var stopEvent = new EventWaitHandle(false, EventResetMode.ManualReset)) Demo(args[1], stopEvent);
+            var cursor = Cursor.Position;
+            var results = new List<string>();
+            Func<Rectangle, bool> check = box => HoveringControls(new Snapshot { Window = IntPtr.Zero, Box = box });
+            results.Add("cursor-in-toolbar=" + check(new Rectangle(cursor.X - 300, cursor.Y - 50, 600, 40)));
+            results.Add("cursor-over-input=" + check(new Rectangle(cursor.X - 300, cursor.Y - 10, 600, 40)));
+            results.Add("cursor-far-below=" + check(new Rectangle(cursor.X - 300, cursor.Y - 400, 600, 40)));
+            results.Add("cursor-far-right=" + check(new Rectangle(cursor.X - 1200, cursor.Y - 50, 600, 40)));
+            int narrow = GhostWindow.MeasureContent("这是一条演示灰字建议，按 Tab 填入", "Segoe UI", 14f);
+            results.Add("content-width-14px=" + narrow);
+            Log("自检：" + String.Join(" ", results));
+            return;
+        }
+        if ((args.Length == 2 || args.Length == 3) && args[0] == "--demo") {
+            try { if (!Native.SetProcessDpiAwarenessContext(new IntPtr(-4))) Native.SetProcessDPIAware(); } catch (EntryPointNotFoundException) { Native.SetProcessDPIAware(); }
+            using (var stopEvent = new EventWaitHandle(false, EventResetMode.ManualReset)) Demo(args[1], stopEvent, args.Length == 3 ? int.Parse(args[2]) : 1500);
             return;
         }
         if (args.Length == 1 && args[0] == "--settings") {
